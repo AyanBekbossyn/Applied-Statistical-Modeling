@@ -1,0 +1,112 @@
+
+df <- read.csv("~/Downloads/SuperMarket Analysis.csv", header=FALSE)
+
+
+df <- read_csv("~/Downloads/SuperMarket Analysis.csv", col_names = TRUE) |> clean_names()
+
+
+install.packages(c("tidyverse","janitor","broom","car","ggpubr"))
+library(tidyverse)
+library(janitor)
+library(broom)
+library(car)
+library(ggpubr)
+
+
+
+glimpse(df)
+summary(df)
+
+getwd()
+
+# types of columns
+df <- df |> 
+  mutate(
+    gender  = factor(gender),
+    city    = factor(city),
+    branch  = factor(branch),
+    payment = factor(payment),
+    date    = as.Date(date, format = "%m/%d/%Y"),
+    time    = as.POSIXct(time, format = "%H:%M"),
+    
+    big_purchase = if_else(sales >= quantile(sales, 0.75, na.rm = TRUE), 1L, 0L)
+  )
+
+# empty sets
+colSums(is.na(df))
+
+
+# means and SD
+df |> group_by(gender) |>
+  summarise(n = n(),
+            mean_sales = mean(sales, na.rm=TRUE),
+            sd_sales   = sd(sales, na.rm=TRUE)) |>
+  arrange(desc(mean_sales))
+
+
+df |> group_by(city) |>
+  summarise(n = n(),
+            mean_sales = mean(sales, na.rm=TRUE),
+            sd_sales   = sd(sales, na.rm=TRUE)) |>
+  arrange(desc(mean_sales))
+
+
+df |> group_by(payment) |>
+  summarise(n = n(),
+            mean_sales = mean(sales, na.rm=TRUE),
+            sd_sales = sd(sales, na.rm=TRUE))
+
+
+
+
+ggplot(df, aes(payment, sales)) +
+  stat_summary(fun = "mean", geom = "bar") +
+  labs(title = "Mean Sales by Payment Method", x = "Payment", y = "Mean Sales")
+
+
+by(df$sales, df$gender, function(x) shapiro.test(x)$p.value)
+
+
+car::leveneTest(sales ~ gender, data = df)
+
+res_t <- t.test(sales ~ gender, data = df)
+broom::tidy(res_t)
+
+
+t_gender <- t.test(sales ~ gender, data = df)
+tidy(t_gender) 
+
+
+car::leveneTest(sales ~ city, data = df)
+
+
+fit_aov <- aov(sales ~ city, data = df)
+summary(fit_aov)
+
+
+par(mfrow=c(1,2))
+plot(fit_aov, which=1)
+plot(fit_aov, which=2)
+par(mfrow=c(1,1))
+
+# Post-hoc
+TukeyHSD(fit_aov) |> broom::tidy()
+
+tab <- table(df$payment, df$big_purchase)
+tab
+chisq.test(tab) 
+
+
+library(effectsize)
+
+eta_squared(fit_aov) 
+effectsize::eta_squared
+
+install.packages("effectsize")
+
+g1 <- ggplot(df, aes(gender, sales)) + geom_boxplot()
+ggsave("figs/eda_box_gender.png", g1, width = 6, height = 4, dpi = 300)
+
+g2 <- ggplot(df, aes(payment, sales)) + stat_summary(fun="mean", geom="bar")
+ggsave("figs/eda_bar_payment.png", g2, width = 6, height = 4, dpi = 300)
+
